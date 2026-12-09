@@ -41,16 +41,19 @@ OPM_PLATFORM=linux-amd64
 SDK_PLATFORM=darwin_arm64
 OPM_PLATFORM=darwin-arm64
 ----
-. Download the https://github.com/operator-framework/operator-sdk/releases/tag/v1.42.2[Operator SDK] and https://github.com/operator-framework/operator-registry/releases/tag/v1.65.0[opm]. Verify the downloads against the checksums on the release pages before running them.
+. Download the https://github.com/operator-framework/operator-sdk/releases/tag/v1.42.2[Operator SDK] and https://github.com/operator-framework/operator-registry/releases/tag/v1.65.0[opm]. Verify the downloads against the checksums on the release pages before running them. You may opt to download the latest release available at time of building. In that case update this guide to reflect the version you are using. The examples below use the versions that match the base image in the `v2.3.2` source.
 +
 [source,sh]
 ----
 SDK_VERSION=v1.42.2
 OPM_VERSION=v1.65.0
+
 curl --fail --location --output "$HOME/bin/operator-sdk" \
   "https://github.com/operator-framework/operator-sdk/releases/download/${SDK_VERSION}/operator-sdk_${SDK_PLATFORM}"
+
 curl --fail --location --output "$HOME/bin/opm" \
   "https://github.com/operator-framework/operator-registry/releases/download/${OPM_VERSION}/${OPM_PLATFORM}-opm"
+
 chmod +x "$HOME/bin/operator-sdk" "$HOME/bin/opm"
 ----
 . Confirm the tools are on `PATH`. The Makefile uses the installed `operator-sdk` and downloads `kustomize` if needed.
