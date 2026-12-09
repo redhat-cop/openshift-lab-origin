@@ -12,7 +12,7 @@ For a regular release, work from the existing source. If you need to recreate th
 == Prerequisites
 
 * RHEL 9 on x86-64 or macOS on Apple silicon, with Git, `make`, and `curl`.
-* A working `docker` command. The Makefile calls `docker` directly. On RHEL, you can install `podman` and `podman-docker` to provide that command. On macOS, use Docker with its engine running.
+* Podman or Docker. On macOS, start your Podman machine with `podman machine start` (run `podman machine init` first if you have not created one), or start the Docker engine. The image commands use your chosen CLI directly; Podman does not need a `docker` alias.
 * Push access to the target Quay organization. The test cluster must be able to pull all three images. If you publish to private repositories, configure the cluster's registry access before testing.
 * A disposable OpenShift test cluster with OLM, `oc` and `kubectl` configured for that cluster, and `cluster-admin` access. The sample Gitea resource needs persistent storage for Gitea and PostgreSQL.
 * Operator SDK `v1.42.2` and `opm` `v1.65.0` for the examples below. The SDK version matches the base image in the `v2.3.2` source. When upgrading the base image, review the SDK version and retest the release workflow rather than assuming the new version is compatible.
@@ -71,10 +71,12 @@ git clone https://github.com/rhpds/gitea-operator.git
 cd gitea-operator
 ----
 . Review the changes for the release. The `Dockerfile` selects the Ansible Operator base image. `requirements.yml` specifies the Ansible collections installed in that image. Keep changes to the custom resource definition (CRD) schema in `config/crd/patches/crd_openapi.yaml`, not in the generated CRD. Update `config/rbac/role.yaml` if the playbook needs permissions for additional resources.
-. Set the release version and the registry namespace. The values below are examples. Use a new, unpublished version for a release and a Quay namespace that you have permission to publish to. Leave the `v` prefix out of `VERSION`; the image references add it.
+. Set the container CLI, target platform, release version, and registry namespace. Use `CONTAINER_CLI=podman` for Podman or `CONTAINER_CLI=docker` for Docker. Set `TARGET_PLATFORM` to match your cluster nodes: `linux/amd64` for x86-64 or `linux/arm64` for ARM64. Use a new, unpublished version and a Quay namespace you can push to. Leave the `v` prefix out of `VERSION`; the image references add it.
 +
 [source,sh]
 ----
+CONTAINER_CLI=podman
+TARGET_PLATFORM=linux/amd64
 VERSION=2.3.3
 QUAY_NAMESPACE=rhpds
 OPERATOR_IMG="quay.io/${QUAY_NAMESPACE}/gitea-operator:v${VERSION}"
@@ -85,10 +87,9 @@ CATALOG_IMG="quay.io/${QUAY_NAMESPACE}/gitea-catalog:v${VERSION}"
 +
 [source,sh]
 ----
-docker login quay.io
+"$CONTAINER_CLI" info
+"$CONTAINER_CLI" login quay.io
 ----
-+
-Build images for the architecture of the test and target clusters. For example, when using Docker on Apple silicon to build for an x86-64 cluster, run `export DOCKER_DEFAULT_PLATFORM=linux/amd64` before building.
 
 == Build and publish the operator image
 
@@ -96,8 +97,8 @@ Build images for the architecture of the test and target clusters. For example, 
 +
 [source,sh]
 ----
-make docker-build IMG="$OPERATOR_IMG"
-make docker-push IMG="$OPERATOR_IMG"
+"$CONTAINER_CLI" build --platform "$TARGET_PLATFORM" -t "$OPERATOR_IMG" .
+"$CONTAINER_CLI" push "$OPERATOR_IMG"
 ----
 . Check that the versioned tag is visible in Quay. Test it before updating any `latest` tags.
 
@@ -117,8 +118,8 @@ make bundle CHANNELS=stable DEFAULT_CHANNEL=stable VERSION="$VERSION" IMG="$OPER
 +
 [source,sh]
 ----
-make bundle-build BUNDLE_IMG="$BUNDLE_IMG"
-make bundle-push BUNDLE_IMG="$BUNDLE_IMG"
+"$CONTAINER_CLI" build --platform "$TARGET_PLATFORM" -f bundle.Dockerfile -t "$BUNDLE_IMG" .
+"$CONTAINER_CLI" push "$BUNDLE_IMG"
 operator-sdk bundle validate "$BUNDLE_IMG"
 ----
 
@@ -147,8 +148,8 @@ entries:
 [source,sh]
 ----
 opm validate gitea-catalog
-docker build -t "$CATALOG_IMG" -f gitea-catalog.Dockerfile .
-docker push "$CATALOG_IMG"
+"$CONTAINER_CLI" build --platform "$TARGET_PLATFORM" -f gitea-catalog.Dockerfile -t "$CATALOG_IMG" .
+"$CONTAINER_CLI" push "$CATALOG_IMG"
 ----
 
 == Test the release on OpenShift
@@ -223,10 +224,10 @@ Discard the test cluster when you no longer need it. OLM can leave cluster-scope
 ----
 OPERATOR_LATEST="quay.io/${QUAY_NAMESPACE}/gitea-operator:latest"
 CATALOG_LATEST="quay.io/${QUAY_NAMESPACE}/gitea-catalog:latest"
-docker tag "$OPERATOR_IMG" "$OPERATOR_LATEST"
-docker push "$OPERATOR_LATEST"
-docker tag "$CATALOG_IMG" "$CATALOG_LATEST"
-docker push "$CATALOG_LATEST"
+"$CONTAINER_CLI" tag "$OPERATOR_IMG" "$OPERATOR_LATEST"
+"$CONTAINER_CLI" push "$OPERATOR_LATEST"
+"$CONTAINER_CLI" tag "$CATALOG_IMG" "$CATALOG_LATEST"
+"$CONTAINER_CLI" push "$CATALOG_LATEST"
 ----
 . Verify the published tags in Quay. Review the generated bundle and catalog changes in the source checkout. Do not commit a temporary catalog image override from the test unless you intend to change the default installation manifests.
 . Commit the release changes and tag the operator source with the same `v`-prefixed version as the images. Update the build documentation if versions or procedures changed.
